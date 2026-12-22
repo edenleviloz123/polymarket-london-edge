@@ -18,9 +18,19 @@ from zoneinfo import ZoneInfo
 
 from config import (
     BLACKLIST_ENABLED, BLACKLIST_MAX_WR, BLACKLIST_MIN_N,
-    CITIES, EDGE_THRESHOLD_BUY, KELLY_FRACTION, MIN_PROB_FOR_BUY,
-    PAPER_BANKROLL_USD, SIGNALS_LOG, TIME_OF_DAY_BUCKETS, USER_TZ,
+    CALIBRATE_STAKE, CITIES, EDGE_THRESHOLD_BUY, KELLY_FRACTION,
+    MIN_PROB_FOR_BUY, PAPER_BANKROLL_USD, SIGNALS_LOG,
+    TIME_OF_DAY_BUCKETS, USER_TZ,
 )
+from calibration import calibrate, load_calibrator
+
+# נטען פעם אחת בטעינת המודול; שינוי הקובץ ידרוש restart של ה-worker
+_CALIBRATOR = load_calibrator() if CALIBRATE_STAKE else None
+if _CALIBRATOR and _CALIBRATOR.get("points"):
+    import logging as _lg
+    _lg.getLogger(__name__).info(
+        "[calibration] נטען curve מ-%d סיגנלים, %d נקודות",
+        _CALIBRATOR.get("n_total", 0), len(_CALIBRATOR["points"]))
 
 # מיפוי מהיר: city_key -> ZoneInfo
 _CITY_TZ = {c["key"]: ZoneInfo(c["timezone"]) for c in CITIES}
@@ -201,7 +211,22 @@ def _record_one(city_key: str, target_date: dt.date, strategy: str,
     edge      = float(bucket_edge.get("edge")      or 0)
     ev        = float(bucket_edge.get("ev")        or 0)
 
-    stake_usd = max(0.0, KELLY_FRACTION * kelly * PAPER_BANKROLL_USD)
+    # Calibrated Kelly: המודל מראה ביטחון-יתר (ראה calibration.py).
+    # החלטת ה-STRONG_BUY נשארת לפי our_prob הגולמית (תאימות אחורה לבק-טסט),
+    # אבל ה-stake מצומצם לפי ההסתברות האמפירית המכוילת.
+    our_prob_cal = calibrate(our_prob, _CALIBRATOR) if _CALIBRATOR else our_prob
+    if our_prob_cal <= yes_price:
+        # אחרי כיול אין יתרון → stake מינימלי לתיעוד בלבד
+        kelly_cal = 0.0
+    else:
+        # Kelly שמרני: f* = (bp - q) / b, כאשר b = (1 - price) / price
+        if yes_price > 0 and yes_price < 1:
+            b = (1 - yes_price) / yes_price
+            kelly_cal = max(0.0, (b * our_prob_cal - (1 - our_prob_cal)) / b)
+        else:
+            kelly_cal = 0.0
+
+    stake_usd = max(0.0, KELLY_FRACTION * kelly_cal * PAPER_BANKROLL_USD)
     if stake_usd < 1.0:
         stake_usd = 1.0
 
@@ -222,8 +247,10 @@ def _record_one(city_key: str, target_date: dt.date, strategy: str,
         "bucket_temp":       bucket.get("temp"),
         "yes_price":         yes_price,
         "our_prob":          our_prob,
+        "our_prob_cal":      our_prob_cal,
         "edge":              edge,
         "kelly":             kelly,
+        "kelly_cal":         kelly_cal,
         "ev":                ev,
         "stake_usd":         stake_usd,
         "minutes_to_close":  minutes_to_close,

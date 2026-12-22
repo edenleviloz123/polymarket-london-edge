@@ -39,10 +39,31 @@ jobs:
       - name: Run scanner
         run: python main.py
 
+      - name: Guard state file sizes (<95MB each)
+        # כפל הגנה: אם _trim_old_rows ב-prices.py לא ייצץ מספיק, או
+        # שקובץ state אחר גדל מעבר למגבלת GitHub (100MB/file), נחתוך
+        # כאן לפני ה-push. ניסיון push עם קובץ 100MB+ חוזר "pre-receive
+        # hook declined" על כל 3 הניסיונות (זה בדיוק מה שחסם 17-22/12/2026).
+        run: |
+          set -e
+          MAX_BYTES=99614720   # 95 MB
+          for f in docs/prices.jsonl docs/forecasts.jsonl docs/signals.jsonl; do
+            [ -f "$f" ] || continue
+            size=$(stat -c%s "$f" 2>/dev/null || stat -f%z "$f")
+            if [ "$size" -gt "$MAX_BYTES" ]; then
+              # שומרים רק את המחצית השנייה של הקובץ (השורות החדשות)
+              lines=$(wc -l < "$f")
+              keep=$(( lines / 2 ))
+              tail -n "$keep" "$f" > "${f}.tmp" && mv "${f}.tmp" "$f"
+              echo "::warning::$f היה ${size}B — נחתכו ל-$keep שורות ($(stat -c%s "$f")B)"
+            fi
+          done
+
       - name: Persist state files back to main
         # שומר את forecasts.jsonl / observations.json / history.json / accuracy.json
-        # כדי שמעקב הדיוק יצטבר בין הרצות. ה-workflow לא יורץ מחדש בגלל הפוש הזה
-        # כי מסנן ה-paths ב-`on: push` לא כולל קבצי docs.
+        # ו-calibrator.json כדי שמעקב הדיוק וה-curve של הכיול יצטברו בין
+        # הרצות. ה-workflow לא יורץ מחדש בגלל הפוש הזה כי מסנן ה-paths
+        # ב-`on: push` לא כולל קבצי docs.
         run: |
           set -e
           git config user.name  "github-actions[bot]"
@@ -52,7 +73,7 @@ jobs:
           for f in docs/forecasts.jsonl docs/observations.json \
                    docs/history.json    docs/accuracy.json \
                    docs/signals.jsonl   docs/prices.jsonl \
-                   docs/candidates.json; do
+                   docs/candidates.json  docs/calibrator.json; do
             [ -f "$f" ] && git add "$f"
           done
           if git diff --cached --quiet; then
@@ -66,8 +87,28 @@ jobs:
               echo "push נכשל (ניסיון $i) — מושכים מחדש ומנסים שוב"
               git pull --rebase
             done
-            echo "push נכשל אחרי 3 ניסיונות — ממשיכים בלי לחסום את deploy"
+            echo "::warning::push נכשל אחרי 3 ניסיונות — ממשיכים לשמור כ-artifact"
           fi
+
+      - name: Backup state as workflow artifact
+        # גיבוי נוסף: גם אם push נכשל (או כתב טעות נכנסה לאיזושהי מגבלה
+        # חדשה של GitHub), ה-state של הריצה נשמר ב-artifact ל-14 ימים.
+        # מאפשר להוריד ולשחזר ידנית אם צריך.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: state-${{ github.run_id }}
+          path: |
+            docs/forecasts.jsonl
+            docs/observations.json
+            docs/history.json
+            docs/accuracy.json
+            docs/signals.jsonl
+            docs/prices.jsonl
+            docs/candidates.json
+            docs/calibrator.json
+          retention-days: 14
+          if-no-files-found: ignore
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

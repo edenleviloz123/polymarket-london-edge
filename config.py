@@ -166,6 +166,14 @@ KELLY_FRACTION      = 0.5        # half-kelly — שמרני, מופחת סיכ�
 # יותר" ו-"מהו התזמון הטוב ביותר להימור".
 PRICES_LOG          = "docs/prices.jsonl"
 PRICES_MIN_INTERVAL_MIN = 25      # רישום רק אם עברו לפחות 25 דק׳ מאז המדידה הקודמת
+PRICES_RETENTION_DAYS   = 30      # שומר רק target_date מ-30 הימים האחרונים (GitHub דוחה קבצים >100MB)
+
+# ── Calibration ──────────────────────────────────────────
+# כיול אמפירי של our_prob (המודל מראה ביטחון-יתר שיטתי:
+# 97% טוענת → 53% בפועל). מוחל על ה-stake אם היסטוריה זמינה.
+CALIBRATOR_PATH    = "docs/calibrator.json"
+CALIBRATOR_MIN_N   = 100          # מינימום סיגנלים סגורים לפני הפעלת הכיול
+CALIBRATE_STAKE    = True         # אם True — מפעיל את ה-curve על our_prob לפני Kelly
 
 # ── תפוקה ─────────────────────────────────────────────────
 OUTPUT_DIR   = "docs"

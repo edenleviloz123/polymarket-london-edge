@@ -14,7 +14,7 @@ import logging
 import os
 from typing import Any, List, Optional
 
-from config import PRICES_LOG, PRICES_MIN_INTERVAL_MIN
+from config import PRICES_LOG, PRICES_MIN_INTERVAL_MIN, PRICES_RETENTION_DAYS
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +40,66 @@ def _append_rows(rows_to_append: List[dict]) -> None:
     with open(PRICES_LOG, "a", encoding="utf-8") as f:
         for r in rows_to_append:
             f.write(json.dumps(r, ensure_ascii=False, default=str) + "\n")
+
+
+def _trim_old_rows() -> int:
+    """
+    משאיר רק שורות שה-target_date שלהן ב-PRICES_RETENTION_DAYS הימים האחרונים
+    (יחסית ל-max(היום, max(target_date) בקובץ) — כדי שלא יתרוקן אם הנתונים
+    ישנים זמנית). נדרש כדי להישאר מתחת ל-100MB per-file של GitHub.
+    מחזיר את מספר השורות שנמחקו; אם לא נמחק כלום או הקובץ קטן — חוזר 0.
+    """
+    if not os.path.exists(PRICES_LOG):
+        return 0
+    size = os.path.getsize(PRICES_LOG)
+    # אם הקובץ קטן מ-50MB — אין צורך לקצץ (חוסך IO)
+    if size < 50 * 1024 * 1024:
+        return 0
+    # מוצאים את ה-target_date המאוחר ביותר בקובץ, כדי לא לרוקן בחלון פעיל
+    max_td = ""
+    with open(PRICES_LOG, "r", encoding="utf-8") as fin:
+        for line in fin:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                td = json.loads(stripped).get("target_date") or ""
+            except json.JSONDecodeError:
+                continue
+            if td > max_td:
+                max_td = td
+    # anchor = max של הקובץ עצמו (לא "היום") כך שחלון רציף של נתונים
+    # נשמר גם אם איסוף הנתונים נפסק זמנית.
+    try:
+        anchor = dt.date.fromisoformat(max_td) if max_td else dt.date.today()
+    except ValueError:
+        anchor = dt.date.today()
+    cutoff = (anchor - dt.timedelta(days=PRICES_RETENTION_DAYS)).isoformat()
+    tmp_path = PRICES_LOG + ".trim.tmp"
+    kept = 0
+    dropped = 0
+    with open(PRICES_LOG, "r", encoding="utf-8") as fin, \
+         open(tmp_path, "w", encoding="utf-8") as fout:
+        for line in fin:
+            stripped = line.strip()
+            if not stripped:
+                continue
+            try:
+                r = json.loads(stripped)
+            except json.JSONDecodeError:
+                continue
+            td = r.get("target_date") or ""
+            if td >= cutoff:
+                fout.write(stripped + "\n")
+                kept += 1
+            else:
+                dropped += 1
+    if dropped == 0:
+        os.remove(tmp_path)
+        return 0
+    os.replace(tmp_path, PRICES_LOG)
+    log.info("[prices] trim: שמרתי %d, הורדתי %d (target_date < %s)", kept, dropped, cutoff)
+    return dropped
 
 
 def _minutes_to_close(ts_iso: str, event_end: Optional[str]) -> Optional[int]:
@@ -136,6 +196,7 @@ def record_market_snapshot(city_key: str, target_date: dt.date,
     _append_rows(new_rows)
     log.info("[prices] נרשם snapshot: %s %s — %d buckets (mtc=%s דק׳)",
              city_key, td_iso, len(new_rows), mtc)
+    _trim_old_rows()
     return len(new_rows)
 
 

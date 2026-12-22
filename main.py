@@ -287,6 +287,13 @@ def main():
     except Exception as e:
         log.warning("ישוב איתותים נכשל: %s", e)
     try:
+        # רה-fit של כיול our_prob אחרי יישוב — כך שהעקומה מתעדכנת
+        # עם כל סיגנל שנסגר, אבל לא על כל ריצה (מהיר).
+        from calibration import refit_and_save
+        refit_and_save()
+    except Exception as e:
+        log.warning("Calibration refit נכשל: %s", e)
+    try:
         accuracy = compute_model_scores()
     except Exception as e:
         log.warning("חישוב דיוק נכשל: %s", e)
