@@ -16,9 +16,9 @@ from config import (
     BIAS_CORRECTION_ENABLED, BIAS_CORRECTION_MAX_C, BIAS_CORRECTION_MIN_N,
     ENSEMBLE_MIN_MEMBERS, ENSEMBLE_MODELS,
     HTTP_BACKOFF, HTTP_RETRIES, HTTP_TIMEOUT,
-    OPEN_METEO_ENSEMBLE_URL,
+    MODEL_WEIGHTS, OPEN_METEO_ENSEMBLE_URL,
     TEMP_SANITY_MAX, TEMP_SANITY_MIN,
-    WEATHER_MODELS,
+    USE_WEIGHTED_CONSENSUS, WEATHER_MODELS,
 )
 
 log = logging.getLogger(__name__)
@@ -118,17 +118,38 @@ def detect_outliers(per_model: Dict[str, Optional[float]],
 
 def consensus(per_model: Dict[str, Optional[float]],
               outliers: Optional[Dict[str, float]] = None) -> dict:
+    """
+    מחשב ממוצע משוקלל של מודלים זמינים לפי MODEL_WEIGHTS (empirical מ-
+    backfill של 651 ימים × 2 ערים; ECMWF דומיננטי). אם USE_WEIGHTED_CONSENSUS
+    הוא False — חוזר לממוצע פשוט. חריגים (outliers) מסוננים לפני המיצוע.
+    """
     outliers = outliers or {}
     used = {m: v for m, v in per_model.items()
             if v is not None and m not in outliers}
     n = len(used)
     if n == 0:
         return {"mean": None, "std": None, "n": 0,
-                "models": {}, "all_models": per_model, "outliers": outliers}
-    values = list(used.values())
-    mean = sum(values) / n
+                "models": {}, "all_models": per_model, "outliers": outliers,
+                "weighted": False}
+
+    if USE_WEIGHTED_CONSENSUS:
+        # משקלים רק על מודלים שנמצאים — נירמול מחדש
+        weights = {m: MODEL_WEIGHTS.get(m, 0.0) for m in used}
+        wsum = sum(weights.values())
+        if wsum == 0:
+            # אף אחד מהמודלים הזמינים לא קיים ב-MODEL_WEIGHTS — fallback לממוצע
+            mean = sum(used.values()) / n
+            weighted = False
+        else:
+            mean = sum(v * weights[m] for m, v in used.items()) / wsum
+            weighted = True
+    else:
+        mean = sum(used.values()) / n
+        weighted = False
+
     if n >= 2:
-        var = sum((v - mean) ** 2 for v in values) / (n - 1)
+        # std תמיד לא משוקלל — מודד את הפיזור הטבעי של התחזיות
+        var = sum((v - mean) ** 2 for v in used.values()) / (n - 1)
         std = var ** 0.5
     else:
         std = 0.0
@@ -139,6 +160,7 @@ def consensus(per_model: Dict[str, Optional[float]],
         "models":     used,
         "all_models": per_model,
         "outliers":   outliers,
+        "weighted":   weighted,
     }
 
 
