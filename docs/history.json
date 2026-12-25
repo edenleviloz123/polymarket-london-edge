@@ -1,46 +1,5 @@
 [
   {
-    "ts": "2026-12-24T16:15:41.278509+00:00",
-    "rows": [
-      {
-        "city": "london",
-        "target_date": "2026-12-24",
-        "action": "HOLD",
-        "best_label": null,
-        "best_edge": null,
-        "mu": 13.638312266905675,
-        "sigma": 0.3453631720285607
-      },
-      {
-        "city": "london",
-        "target_date": "2026-12-25",
-        "action": "STRONG_BUY",
-        "best_label": "14°C",
-        "best_edge": 0.21043155031059035,
-        "mu": 14.148312266905675,
-        "sigma": 0.33005595778747204
-      },
-      {
-        "city": "paris",
-        "target_date": "2026-12-24",
-        "action": "HOLD",
-        "best_label": null,
-        "best_edge": null,
-        "mu": 10.446211555204755,
-        "sigma": 0.7083257730865171
-      },
-      {
-        "city": "paris",
-        "target_date": "2026-12-25",
-        "action": "AVOID",
-        "best_label": "13°C",
-        "best_edge": -0.17073087694440048,
-        "mu": 12.706211555204753,
-        "sigma": 0.8044565335906984
-      }
-    ]
-  },
-  {
     "ts": "2026-12-24T16:20:37.419012+00:00",
     "rows": [
       {
@@ -3930,6 +3889,47 @@
         "action": "AVOID",
         "best_label": "11°C",
         "best_edge": -0.0642894852455701,
+        "mu": 11.441211555204756,
+        "sigma": 0.6134061370121715
+      }
+    ]
+  },
+  {
+    "ts": "2026-12-25T00:15:39.064893+00:00",
+    "rows": [
+      {
+        "city": "london",
+        "target_date": "2026-12-25",
+        "action": "HOLD",
+        "best_label": null,
+        "best_edge": null,
+        "mu": 14.297537297984917,
+        "sigma": 0.45171911863155273
+      },
+      {
+        "city": "london",
+        "target_date": "2026-12-26",
+        "action": "BUY",
+        "best_label": "13°C",
+        "best_edge": 0.06256362245697344,
+        "mu": 12.937537297984917,
+        "sigma": 0.3075286826711878
+      },
+      {
+        "city": "paris",
+        "target_date": "2026-12-25",
+        "action": "STRONG_BUY",
+        "best_label": "13°C",
+        "best_edge": 0.24237519944786434,
+        "mu": 12.451211555204754,
+        "sigma": 0.5756598254584894
+      },
+      {
+        "city": "paris",
+        "target_date": "2026-12-26",
+        "action": "AVOID",
+        "best_label": "11°C",
+        "best_edge": -0.059289485245570095,
         "mu": 11.441211555204756,
         "sigma": 0.6134061370121715
       }
